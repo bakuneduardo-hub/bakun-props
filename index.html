@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bakun Props">
+<title>Bakun Props</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0f14;--card:#141b24;--line:#223041;--txt:#e8eef5;--mut:#8a9bb0;--ok:#22c55e;--bad:#ef4444;--acc:#f59e0b}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;max-width:640px;margin:0 auto}
+h1{font-size:22px;letter-spacing:.5px}
+h1 span{color:var(--acc)}
+.src{background:#0f2133;border:1px solid #1f4a73;color:#7dc3ff;font-size:13px;padding:8px 10px;border-radius:8px;margin:10px 0 14px;line-height:1.5}
+label{font-size:12px;color:var(--mut);display:block;margin:12px 0 6px}
+select,input{width:100%;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px}
+.tabs{display:flex;gap:6px;overflow-x:auto}
+.tab{flex:1;min-width:60px;background:var(--card);border:1px solid var(--line);color:var(--mut);padding:10px 0;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer}
+.tab.on{background:var(--acc);color:#000;border-color:var(--acc)}
+.lineRow{display:flex;gap:8px;align-items:center}
+.lineRow button{width:48px;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:22px;cursor:pointer}
+.lineRow input{text-align:center;font-weight:700;font-size:20px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.c{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.c small{color:var(--mut);font-size:12px;display:block}
+.c b{font-size:22px;display:block;margin-top:2px}
+.c em{font-style:normal;font-size:12px;color:var(--mut)}
+.big{grid-column:1/3;display:flex;justify-content:space-between;align-items:center}
+.big b{font-size:34px}
+.pill{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:700}
+.over{background:#0f2e1b;color:var(--ok)}.under{background:#341212;color:var(--bad)}.neu{background:#262c36;color:var(--mut)}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 10px 8px;margin-bottom:12px}
+.plot{position:relative;height:200px;display:flex;align-items:flex-end;gap:5px;border-bottom:1px solid var(--line)}
+.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.bar{width:100%;border-radius:5px 5px 0 0;min-height:2px}
+.val{font-size:11px;font-weight:700;margin-bottom:3px}
+.ln{position:absolute;left:0;right:0;border-top:2px dashed #fff;opacity:.85;pointer-events:none}
+.ln i{position:absolute;right:0;top:-18px;background:#fff;color:#000;font-size:11px;font-weight:800;padding:1px 6px;border-radius:5px;font-style:normal}
+.labs{display:flex;gap:5px;margin-top:5px}
+.labs div{flex:1;text-align:center;font-size:10px;color:var(--mut)}
+.hint{font-size:11px;color:var(--mut);text-align:center;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:9px 8px;text-align:center;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-size:11px;font-weight:600}
+tr:last-child td{border-bottom:none}
+.foot{font-size:11px;color:var(--mut);margin:16px 0 8px;text-align:center;line-height:1.5}
+</style>
+</head>
+<body>
+<h1>BAKUN <span>PROPS</span></h1>
+<div class="src" id="src"></div>
+<label for="q">Buscar jogador ou time</label>
+<input id="q" placeholder="ex.: Jokic, DEN, LAL">
+<label for="pl">Jogador (agrupado por jogo de hoje)</label>
+<select id="pl"></select>
+<label>Estatística</label>
+<div class="tabs" id="tabs"></div>
+<label>Linha (ex.: 24.5)</label>
+<div class="lineRow">
+  <button id="minus">-</button>
+  <input id="line" type="number" step="0.5" inputmode="decimal">
+  <button id="plus">+</button>
+</div>
+<div class="cards" id="cards"></div>
+<div class="chart">
+  <div class="plot" id="plot"></div>
+  <div class="labs" id="labs"></div>
+  <div class="hint">mais antigo &larr; &rarr; mais recente | verde = passou da linha | vermelho = abaixo</div>
+</div>
+<table id="tbl"></table>
+<div class="foot">Só contam jogos em que o jogador entrou em quadra (temporada regular + Copa NBA).<br>Frequência passada não garante resultado futuro. Ferramenta de análise, não é recomendação de aposta.</div>
+
+<script>document.write('<script src="data.js?t=' + Date.now() + '"><\/script>');</script>
+<script>
+const D = window.BAKUN;
+if (!D) { document.body.innerHTML = '<p style="padding:20px">Sem dados ainda. Aguarde a próxima atualização automática.</p>'; throw new Error("sem dados"); }
+const P = (D.jogadores || []).map(p => Object.assign({}, p, { jogos: [].concat(p.jogos || []) }));
+P.forEach(p => { p.mm = p.jogos.reduce((a, g) => a + g.min, 0) / (p.jogos.length || 1); });
+const STATS = [["PTS","Pontos"],["REB","Rebotes"],["AST","Assist."],["TRI","3PT"],["PRA","P+R+A"]];
+const NAMES = {PTS:"Pontos",REB:"Rebotes",AST:"Assistências",TRI:"Bolas de 3",PRA:"Pontos+Reb+Ast"};
+const $ = id => document.getElementById(id);
+const avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+const f1 = x => (Math.round(x * 10) / 10).toString().replace(".", ",");
+let cur = null, stat = "PTS", line = 0;
+
+$("tabs").innerHTML = STATS.map(s => `<button class="tab" data-s="${s[0]}">${s[1]}</button>`).join("");
+
+function fill(filter) {
+  const q = (filter || "").toLowerCase();
+  const groups = {};
+  P.forEach((p, i) => {
+    if (q && !(p.nome.toLowerCase().includes(q) || p.time.toLowerCase().includes(q))) return;
+    const k = p.jogoLabel + " · " + p.hora;
+    (groups[k] = groups[k] || []).push(i);
+  });
+  let h = "";
+  Object.keys(groups).forEach(k => {
+    h += `<optgroup label="${k}">` + groups[k].sort((a, b) => P[b].mm - P[a].mm).map(i => `<option value="${i}">${P[i].nome} (${P[i].time})</option>`).join("") + "</optgroup>";
+  });
+  $("pl").innerHTML = h || "<option>nenhum jogador</option>";
+}
+function pick() {
+  const i = parseInt($("pl").value, 10);
+  cur = isNaN(i) ? null : P[i];
+  if (cur) { autoLine(); render(); }
+}
+function autoLine() {
+  line = Math.floor(avg(cur.jogos.map(g => g[stat]))) + 0.5;
+  $("line").value = line;
+}
+function render() {
+  if (!cur) return;
+  const G = cur.jogos, v = G.map(g => g[stat]), N = v.length;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.s === stat));
+  $("src").innerHTML = "Dados reais ESPN · atualizado " + D.atualizado + "<br><b>" + cur.nome + " · hoje " + (cur.casa ? "vs " : "@ ") + cur.adv + " às " + cur.hora + "</b>" + (cur.lesao ? " · <span style='color:#fbbf24'>aviso: " + cur.lesao + "</span>" : "");
+  const over = v.filter(x => x > line).length, pct = Math.round(over / N * 100);
+  const last5 = v.slice(-5), l5 = last5.filter(x => x > line).length;
+  const H = G.filter(g => g.home).map(g => g[stat]), A = G.filter(g => !g.home).map(g => g[stat]);
+  const cls = pct >= 70 ? "over" : pct <= 30 ? "under" : "neu";
+  const tag = pct >= 70 ? "Passou muito" : pct <= 30 ? "Ficou abaixo" : "Equilibrado";
+  $("cards").innerHTML = `
+   <div class="c big"><div><small>Passou da linha ${f1(line)} (${NAMES[stat]})</small><b>${over}/${N} · ${pct}%</b></div><span class="pill ${cls}">${tag}</span></div>
+   <div class="c"><small>Média ${N} jogos</small><b>${f1(avg(v))}</b><em>mín ${Math.min(...v)} · máx ${Math.max(...v)}</em></div>
+   <div class="c"><small>Últimos 5 jogos</small><b>${l5}/${last5.length} acima</b><em>média ${f1(avg(last5))}</em></div>
+   <div class="c"><small>Em casa</small><b>${H.length ? f1(avg(H)) : "-"}</b><em>${H.length} jogos</em></div>
+   <div class="c"><small>Fora</small><b>${A.length ? f1(avg(A)) : "-"}</b><em>${A.length} jogos</em></div>
+   <div class="c"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>`;
+  const top = Math.max(...v, line) * 1.18 || 1;
+  $("plot").innerHTML = v.map(x => {
+    const c = x > line ? "var(--ok)" : x < line ? "var(--bad)" : "#64748b";
+    return `<div class="col"><div class="val">${x}</div><div class="bar" style="height:${x / top * 86}%;background:${c}"></div></div>`;
+  }).join("") + `<div class="ln" style="bottom:${line / top * 86}%"><i>${f1(line)}</i></div>`;
+  $("labs").innerHTML = G.map(g => `<div>${g.home ? "" : "@"}${g.opp}</div>`).join("");
+  $("tbl").innerHTML = `<tr><th>Data</th><th>Adv.</th><th>Res.</th><th>Min</th><th>${NAMES[stat]}</th></tr>` +
+    G.slice().reverse().map(g => `<tr><td>${g.d}</td><td>${g.home ? "" : "@"}${g.opp}</td><td>${g.res}</td><td>${g.min}</td><td><b style="color:${g[stat] > line ? "var(--ok)" : g[stat] < line ? "var(--bad)" : "var(--mut)"}">${g[stat]}</b></td></tr>`).join("");
+}
+$("q").oninput = e => { fill(e.target.value); pick(); };
+$("pl").onchange = pick;
+$("tabs").onclick = e => { const s = e.target.dataset.s; if (s && cur) { stat = s; autoLine(); render(); } };
+$("minus").onclick = () => { line = Math.max(0, line - 0.5); $("line").value = line; render(); };
+$("plus").onclick = () => { line = line + 0.5; $("line").value = line; render(); };
+$("line").oninput = e => { const x = parseFloat(String(e.target.value).replace(",", ".")); if (!isNaN(x)) { line = x; render(); } };
+fill(""); pick();
+</script>
+</body>
+</html>

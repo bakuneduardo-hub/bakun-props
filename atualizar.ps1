@@ -1,0 +1,89 @@
+$ErrorActionPreference = "Continue"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$base = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+$web  = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba"
+$pasta = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+function Get-Json($url) {
+  for ($i = 1; $i -le 3; $i++) {
+    try {
+      $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 30
+      $txt = [Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray())
+      return ($txt | ConvertFrom-Json)
+    } catch { Start-Sleep -Milliseconds 800 }
+  }
+  return $null
+}
+function Num($x) { $o = 0; if ([int]::TryParse([string]$x, [ref]$o)) { return $o } else { return 0 } }
+function ToLocal($v) {
+  if ($v -is [datetime]) { $o = [DateTimeOffset]::new($v.ToUniversalTime(), [TimeSpan]::Zero) }
+  else { $o = [DateTimeOffset]::Parse([string]$v, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal) }
+  return $o.ToOffset([TimeSpan]::FromHours(-3))
+}
+function Ler-Jogos($g) {
+  $idx = @{}
+  for ($i = 0; $i -lt $g.names.Count; $i++) { $idx[$g.names[$i]] = $i }
+  $st = $g.seasonTypes | Where-Object { $_.displayName -match "Regular Season" } | Select-Object -First 1
+  if (-not $st) { return @() }
+  $lista = @()
+  foreach ($cat in $st.categories) {
+    foreach ($e in $cat.events) {
+      $prop = $g.events.PSObject.Properties[[string]$e.eventId]
+      if (-not $prop) { continue }
+      $info = $prop.Value
+      $s = $e.stats
+      $min = Num $s[$idx["minutes"]]
+      if ($min -le 0) { continue }
+      $dt = ToLocal $info.gameDate
+      $tri = Num (([string]$s[$idx["threePointFieldGoalsMade-threePointFieldGoalsAttempted"]] -split "-")[0])
+      $pts = Num $s[$idx["points"]]; $reb = Num $s[$idx["totalRebounds"]]; $ast = Num $s[$idx["assists"]]
+      $lista += [pscustomobject]@{ ts = $dt.ToUnixTimeSeconds(); d = $dt.ToString("d/M"); opp = $info.opponent.abbreviation; home = ($info.atVs -eq "vs"); min = $min; PTS = $pts; REB = $reb; AST = $ast; TRI = $tri; PRA = ($pts + $reb + $ast); res = $info.gameResult }
+    }
+  }
+  return @($lista | Sort-Object ts -Descending | Select-Object -First 10 | Sort-Object ts)
+}
+
+$url = "$base/scoreboard"
+if ($args.Count -gt 0) { $url += "?dates=" + $args[0] }
+$sb = Get-Json $url
+if (-not $sb -or -not $sb.events) { Write-Host "ERRO: nao consegui ler os jogos do dia."; exit 1 }
+
+$jogos = @(); $players = @(); $n = 0
+foreach ($ev in $sb.events) {
+  $comp = $ev.competitions[0]
+  $tcasa = $comp.competitors | Where-Object { $_.homeAway -eq "home" } | Select-Object -First 1
+  $tfora = $comp.competitors | Where-Object { $_.homeAway -eq "away" } | Select-Object -First 1
+  $hora = (ToLocal $ev.date).ToString("HH:mm")
+  $label = $tfora.team.abbreviation + " @ " + $tcasa.team.abbreviation
+  $jogos += [pscustomobject]@{ label = $label; hora = $hora }
+  foreach ($t in @(@{ c = $tcasa; o = $tfora; casa = $true }, @{ c = $tfora; o = $tcasa; casa = $false })) {
+    $rost = Get-Json ("$base/teams/" + $t.c.team.id + "/roster")
+    if (-not $rost) { Write-Host ("Falhou elenco " + $t.c.team.abbreviation); continue }
+    $atl = @($rost.athletes)
+    if ($atl.Count -gt 0 -and $atl[0].items) { $atl = @($atl | ForEach-Object { $_.items }) }
+    foreach ($a in $atl) {
+      $n++
+      Write-Host ("[{0}] {1} ({2})" -f $n, $a.displayName, $t.c.team.abbreviation)
+      $g = Get-Json ("$web/athletes/" + $a.id + "/gamelog")
+      Start-Sleep -Milliseconds 120
+      if ($g -and $g.names) {
+        $jg = @(Ler-Jogos $g)
+        if ($jg.Count -ge 3) {
+          $mm = ($jg | Measure-Object -Property min -Average).Average
+          if ($mm -ge 12) {
+            $inj = ""
+            if ($a.injuries -and @($a.injuries).Count -gt 0) { try { $inj = [string]$a.injuries[0].status } catch {} }
+            $players += [pscustomobject]@{ nome = $a.displayName; time = $t.c.team.abbreviation; pos = $a.position.abbreviation; adv = $t.o.team.abbreviation; casa = $t.casa; jogoLabel = $label; hora = $hora; lesao = $inj; jogos = $jg }
+          }
+        }
+      }
+    }
+  }
+}
+$agora = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(-3)).ToString("dd/MM/yyyy HH:mm")
+$saida = [pscustomobject]@{ atualizado = $agora; jogos = $jogos; jogadores = $players }
+$json = $saida | ConvertTo-Json -Depth 6 -Compress
+[IO.File]::WriteAllText((Join-Path $pasta "data.js"), "window.BAKUN = $json;", (New-Object Text.UTF8Encoding($false)))
+Write-Host ""
+Write-Host ("PRONTO: {0} jogos, {1} jogadores." -f @($jogos).Count, @($players).Count)
+if (@($players).Count -eq 0) { exit 1 }
