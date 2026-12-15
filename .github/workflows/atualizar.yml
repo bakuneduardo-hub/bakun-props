@@ -24,10 +24,18 @@ jobs:
       - name: Baixar dados da ESPN
         shell: pwsh
         run: ./atualizar.ps1
+      - name: Dados dos times (BALLDONTLIE)
+        shell: pwsh
+        run: ./times.ps1
+        env:
+          BALLDONTLIE_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
+        continue-on-error: true
+        timeout-minutes: 12
       - name: Montar site
         run: |
           mkdir site
           cp index.html data.js site/
+          if [ -f nba-jogos.json ]; then cp nba-jogos.json site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
