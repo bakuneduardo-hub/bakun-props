@@ -123,13 +123,16 @@ function render() {
   const H = G.filter(g => g.home).map(g => g[stat]), A = G.filter(g => !g.home).map(g => g[stat]);
   const cls = pct >= 70 ? "over" : pct <= 30 ? "under" : "neu";
   const tag = pct >= 70 ? "Passou muito" : pct <= 30 ? "Ficou abaixo" : "Equilibrado";
+  const under = v.filter(x => x < line).length;
+  const odd = (n, k) => k ? (Math.round(n / k * 100) / 100).toFixed(2).replace(".", ",") : "—";
   $("cards").innerHTML = `
    <div class="c big"><div><small>Passou da linha ${f1(line)} (${NAMES[stat]})</small><b>${over}/${N} · ${pct}%</b></div><span class="pill ${cls}">${tag}</span></div>
    <div class="c"><small>Média ${N} jogos</small><b>${f1(avg(v))}</b><em>mín ${Math.min(...v)} · máx ${Math.max(...v)}</em></div>
    <div class="c"><small>Últimos 5 jogos</small><b>${l5}/${last5.length} acima</b><em>média ${f1(avg(last5))}</em></div>
    <div class="c"><small>Em casa</small><b>${H.length ? f1(avg(H)) : "-"}</b><em>${H.length} jogos</em></div>
    <div class="c"><small>Fora</small><b>${A.length ? f1(avg(A)) : "-"}</b><em>${A.length} jogos</em></div>
-   <div class="c"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>`;
+   <div class="c"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>
+   <div class="c"><small>Odd justa</small><b>${odd(N, over)}</b><em>under ${odd(N, under)}</em></div>`;
   const top = Math.max(...v, line) * 1.18 || 1;
   $("plot").innerHTML = v.map(x => {
     const c = x > line ? "var(--ok)" : x < line ? "var(--bad)" : "#64748b";
