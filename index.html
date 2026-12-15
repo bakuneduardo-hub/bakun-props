@@ -17,8 +17,8 @@ h1 span{color:var(--acc)}
 .src{background:#0f2133;border:1px solid #1f4a73;color:#7dc3ff;font-size:13px;padding:8px 10px;border-radius:8px;margin:10px 0 14px;line-height:1.5}
 label{font-size:12px;color:var(--mut);display:block;margin:12px 0 6px}
 select,input{width:100%;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px}
-.tabs{display:flex;gap:6px;overflow-x:auto}
-.tab{flex:1;min-width:60px;background:var(--card);border:1px solid var(--line);color:var(--mut);padding:10px 0;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{flex:1 1 22%;min-width:60px;background:var(--card);border:1px solid var(--line);color:var(--mut);padding:10px 0;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer}
 .tab.on{background:var(--acc);color:#000;border-color:var(--acc)}
 .lineRow{display:flex;gap:8px;align-items:center}
 .lineRow button{width:48px;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:22px;cursor:pointer}
@@ -78,9 +78,11 @@ tr:last-child td{border-bottom:none}
 const D = window.BAKUN;
 if (!D) { document.body.innerHTML = '<p style="padding:20px">Sem dados ainda. Aguarde a próxima atualização automática.</p>'; throw new Error("sem dados"); }
 const P = (D.jogadores || []).map(p => Object.assign({}, p, { jogos: [].concat(p.jogos || []) }));
-P.forEach(p => { p.mm = p.jogos.reduce((a, g) => a + g.min, 0) / (p.jogos.length || 1); });
-const STATS = [["PTS","Pontos"],["REB","Rebotes"],["AST","Assist."],["TRI","3PT"],["PRA","P+R+A"]];
-const NAMES = {PTS:"Pontos",REB:"Rebotes",AST:"Assistências",TRI:"Bolas de 3",PRA:"Pontos+Reb+Ast"};
+// somas derivadas dos dados que já existem (sem chamada nova a API)
+P.forEach(p => p.jogos = p.jogos.map(g => Object.assign({}, g, { PR: g.PTS + g.REB, PA: g.PTS + g.AST, RA: g.REB + g.AST })));
+P.forEach(p => { p.mm =p.jogos.reduce((a, g) => a + g.min, 0) / (p.jogos.length || 1); });
+const STATS = [["PTS","Pontos"],["REB","Rebotes"],["AST","Assist."],["TRI","3PT"],["PRA","P+R+A"],["PR","P+R"],["PA","P+A"],["RA","R+A"]];
+const NAMES = {PTS:"Pontos",REB:"Rebotes",AST:"Assistências",TRI:"Bolas de 3",PRA:"Pontos+Reb+Ast",PR:"Pontos+Reb",PA:"Pontos+Ast",RA:"Reb+Ast"};
 const $ = id => document.getElementById(id);
 const avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const f1 = x => (Math.round(x * 10) / 10).toString().replace(".", ",");
