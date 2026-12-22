@@ -24,11 +24,13 @@ jobs:
       - name: Baixar dados da ESPN
         shell: pwsh
         run: ./atualizar.ps1
-      - name: Dados dos times (BALLDONTLIE)
+      - name: Instalar leitor de PDF
+        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+        continue-on-error: true
+        timeout-minutes: 3
+      - name: Dados dos times (ESPN + NBA)
         shell: pwsh
         run: ./times.ps1
-        env:
-          BALLDONTLIE_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
         continue-on-error: true
         timeout-minutes: 12
       - name: Montar site
