@@ -40,6 +40,16 @@ function Ler-Jogos($g) {
       $lista += [pscustomobject]@{ ts = $dt.ToUnixTimeSeconds(); d = $dt.ToString("d/M"); opp = $info.opponent.abbreviation; home = ($info.atVs -eq "vs"); min = $min; PTS = $pts; REB = $reb; AST = $ast; TRI = $tri; PRA = ($pts + $reb + $ast); res = $info.gameResult }
     }
   }
+  # resumo da temporada inteira (media e desvio padrao) para a odd justa
+  $script:temp = [ordered]@{ n = $lista.Count }
+  foreach ($k in "PTS","REB","AST","TRI","PRA","PR","PA","RA") {
+    $v = @(foreach ($j in $lista) { switch ($k) { "PR" { $j.PTS + $j.REB } "PA" { $j.PTS + $j.AST } "RA" { $j.REB + $j.AST } default { $j.$k } } })
+    if ($v.Count -eq 0) { continue }
+    $m = ($v | Measure-Object -Average).Average
+    $q = 0.0; foreach ($x in $v) { $q += ($x - $m) * ($x - $m) }
+    $dp = if ($v.Count -gt 1) { [Math]::Sqrt($q / ($v.Count - 1)) } else { 0 }
+    $script:temp[$k] = @([Math]::Round($m, 3), [Math]::Round($dp, 3))
+  }
   return @($lista | Sort-Object ts -Descending | Select-Object -First 10 | Sort-Object ts)
 }
 
@@ -73,7 +83,7 @@ foreach ($ev in $sb.events) {
           if ($mm -ge 12) {
             $inj = ""
             if ($a.injuries -and @($a.injuries).Count -gt 0) { try { $inj = [string]$a.injuries[0].status } catch {} }
-            $players += [pscustomobject]@{ nome = $a.displayName; time = $t.c.team.abbreviation; pos = $a.position.abbreviation; adv = $t.o.team.abbreviation; casa = $t.casa; jogoLabel = $label; hora = $hora; lesao = $inj; jogos = $jg }
+            $players += [pscustomobject]@{ nome = $a.displayName; time = $t.c.team.abbreviation; pos = $a.position.abbreviation; adv = $t.o.team.abbreviation; casa = $t.casa; jogoLabel = $label; hora = $hora; lesao = $inj; jogos = $jg; temp = $script:temp }
           }
         }
       }

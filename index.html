@@ -88,6 +88,25 @@ const avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const f1 = x => (Math.round(x * 10) / 10).toString().replace(".", ",");
 let cur = null, stat = "PTS", line = 0;
 
+// Odd justa: distribuição normal com 30% dos últimos 10 jogos + 70% da temporada
+const PESO10 = 0.3;
+function erf(x) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x < 0 ? -y : y;
+}
+function chances(v, temp, line) {
+  const m10 = avg(v), v10 = v.reduce((a, x) => a + (x - m10) ** 2, 0) / (v.length - 1 || 1);
+  // sem resumo da temporada (dados antigos), usa só os últimos jogos
+  const [mt, dt] = temp || [m10, Math.sqrt(v10)];
+  const mu = PESO10 * m10 + (1 - PESO10) * mt;
+  const dp = Math.max(0.5, Math.sqrt(PESO10 * (v10 + (m10 - mu) ** 2) + (1 - PESO10) * (dt ** 2 + (mt - mu) ** 2)));
+  const F = x => (1 + erf((x - mu) / (dp * Math.SQRT2))) / 2;
+  // estatística é número inteiro: meio ponto de ajuste; em linha inteira o empate devolve
+  const over = 1 - F(Math.floor(line) + 0.5), under = F(Math.ceil(line) - 0.5);
+  return { over, under, push: Math.max(0, 1 - over - under) };
+}
+
 $("tabs").innerHTML = STATS.map(s => `<button class="tab" data-s="${s[0]}">${s[1]}</button>`).join("");
 
 function fill(filter) {
@@ -123,16 +142,17 @@ function render() {
   const H = G.filter(g => g.home).map(g => g[stat]), A = G.filter(g => !g.home).map(g => g[stat]);
   const cls = pct >= 70 ? "over" : pct <= 30 ? "under" : "neu";
   const tag = pct >= 70 ? "Passou muito" : pct <= 30 ? "Ficou abaixo" : "Equilibrado";
-  const under = v.filter(x => x < line).length;
-  const odd = (n, k) => k ? (Math.round(n / k * 100) / 100).toFixed(2).replace(".", ",") : "—";
+  const t = cur.temp && cur.temp[stat], c = chances(v, t, line);
+  const odd = (p, contra) => p >= 0.005 ? (1 + contra / p).toFixed(2).replace(".", ",") : "—";
   $("cards").innerHTML = `
    <div class="c big"><div><small>Passou da linha ${f1(line)} (${NAMES[stat]})</small><b>${over}/${N} · ${pct}%</b></div><span class="pill ${cls}">${tag}</span></div>
    <div class="c"><small>Média ${N} jogos</small><b>${f1(avg(v))}</b><em>mín ${Math.min(...v)} · máx ${Math.max(...v)}</em></div>
    <div class="c"><small>Últimos 5 jogos</small><b>${l5}/${last5.length} acima</b><em>média ${f1(avg(last5))}</em></div>
    <div class="c"><small>Em casa</small><b>${H.length ? f1(avg(H)) : "-"}</b><em>${H.length} jogos</em></div>
    <div class="c"><small>Fora</small><b>${A.length ? f1(avg(A)) : "-"}</b><em>${A.length} jogos</em></div>
-   <div class="c"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>
-   <div class="c"><small>Odd justa</small><b>${odd(N, over)}</b><em>under ${odd(N, under)}</em></div>`;
+   <div class="c" style="grid-column:1/3"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>
+   <div class="c big"><div><small>Over ${f1(line)} · chance ${f1(c.over * 100)}%</small><b>${odd(c.over, c.under)}</b></div><div><small>Under ${f1(line)} · chance ${f1(c.under * 100)}%</small><b>${odd(c.under, c.over)}</b></div></div>
+   <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}</em></div>`;
   const top = Math.max(...v, line) * 1.18 || 1;
   $("plot").innerHTML = v.map(x => {
     const c = x > line ? "var(--ok)" : x < line ? "var(--bad)" : "#64748b";
