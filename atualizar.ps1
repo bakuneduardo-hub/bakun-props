@@ -50,7 +50,41 @@ function Ler-Jogos($g) {
     $dp = if ($v.Count -gt 1) { [Math]::Sqrt($q / ($v.Count - 1)) } else { 0 }
     $script:temp[$k] = @([Math]::Round($m, 3), [Math]::Round($dp, 3))
   }
+  if ($lista.Count -gt 0) { $script:temp["min"] = [Math]::Round(($lista | Measure-Object -Property min -Average).Average, 3) }
   return @($lista | Sort-Object ts -Descending | Select-Object -First 10 | Sort-Object ts)
+}
+# quanto cada time cede em relacao a media da liga (1.05 = cede 5% a mais), com uma chamada so
+function Ler-Defesa($ano) {
+  $def = @{}
+  try {
+    $bt = Get-Json "$web/statistics/byteam?season=$ano&seasontype=2&limit=50"
+    $nomes = @{}
+    foreach ($cat in $bt.categories) { if ($cat.names -and -not $nomes.ContainsKey($cat.name)) { $nomes[$cat.name] = @($cat.names) } }
+    $cede = @{}
+    foreach ($t in $bt.teams) {
+      $adv = @{}; $vistas = @{}; $gp = 0
+      foreach ($cat in $t.categories) {
+        # cada categoria vem duas vezes: a 1a e do time, a 2a do adversario
+        $n = $nomes[$cat.name]
+        if ($vistas.ContainsKey($cat.name)) { for ($i = 0; $i -lt $n.Count; $i++) { $adv[$n[$i]] = $cat.values[$i] } }
+        else { $i = [Array]::IndexOf($n, "gamesPlayed"); if ($i -ge 0) { $gp = $cat.values[$i] } }
+        $vistas[$cat.name] = $true
+      }
+      $cede[$t.team.abbreviation] = @{ gp = $gp; PTS = $adv["avgPoints"]; REB = $adv["avgRebounds"]; AST = $adv["avgAssists"]; TRI = $adv["avgThreePointFieldGoalsMade"] }
+    }
+    if ($cede.Count -lt 30) { throw "so $($cede.Count) times" }
+    foreach ($k in "PTS","REB","AST","TRI") {
+      $liga = ($cede.Values | ForEach-Object { [double]$_[$k] } | Measure-Object -Average).Average
+      if (-not $liga) { throw "sem $k" }
+      foreach ($time in $cede.Keys) {
+        # com menos de 10 jogos o numero ainda nao diz nada
+        if ($cede[$time].gp -lt 10 -or -not $cede[$time][$k]) { continue }
+        if (-not $def.ContainsKey($time)) { $def[$time] = @{} }
+        $def[$time][$k] = [Math]::Round($cede[$time][$k] / $liga, 4)
+      }
+    }
+  } catch { Write-Host "Aviso: nao li as defesas ($($_.Exception.Message))."; return @{} }
+  return $def
 }
 
 $url = "$base/scoreboard"
@@ -91,7 +125,7 @@ foreach ($ev in $sb.events) {
   }
 }
 $agora = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(-3)).ToString("dd/MM/yyyy HH:mm")
-$saida = [pscustomobject]@{ atualizado = $agora; jogos = $jogos; jogadores = $players }
+$saida = [pscustomobject]@{ atualizado = $agora; jogos = $jogos; jogadores = $players; defesa = (Ler-Defesa $sb.season.year) }
 $json = $saida | ConvertTo-Json -Depth 6 -Compress
 [IO.File]::WriteAllText((Join-Path $pasta "data.js"), "window.BAKUN = $json;", (New-Object Text.UTF8Encoding($false)))
 Write-Host ""

@@ -95,12 +95,30 @@ function erf(x) {
   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
   return x < 0 ? -y : y;
 }
-function chances(v, temp, line) {
+// Ajuste ao jogo de hoje: metade da diferença do adversário + minutos recentes (limite de 15%)
+const PESOADV = 0.5, LIMMIN = 0.15;
+const PARTES = {PTS:["PTS"],REB:["REB"],AST:["AST"],TRI:["TRI"],PRA:["PTS","REB","AST"],PR:["PTS","REB"],PA:["PTS","AST"],RA:["REB","AST"]};
+function ajuste(p, def, stat) {
+  const t = p.temp || {}, mistura = (k, mt) => PESO10 * avg(p.jogos.map(g => g[k])) + (1 - PESO10) * mt;
+  let adv = 1, min = 1;
+  // cada parte da soma (ex.: pontos e rebotes) leva o ajuste dela
+  if (def && PARTES[stat].every(k => def[k] && t[k])) {
+    const m = PARTES[stat].map(k => mistura(k, t[k][0])), soma = m.reduce((a, x) => a + x, 0);
+    if (soma > 0) adv = m.reduce((a, x, i) => a + x * (1 + PESOADV * (def[PARTES[stat][i]] - 1)), 0) / soma;
+  }
+  if (t.min) {
+    const u = p.jogos.slice(-5).map(g => g.min).sort((a, b) => a - b), n = u.length;
+    const mediana = (u[Math.floor((n - 1) / 2)] + u[Math.ceil((n - 1) / 2)]) / 2;
+    min = Math.min(1 + LIMMIN, Math.max(1 - LIMMIN, mediana / mistura("min", t.min)));
+  }
+  return { adv, min };
+}
+function chances(v, temp, line, fator = 1) {
   const m10 = avg(v), v10 = v.reduce((a, x) => a + (x - m10) ** 2, 0) / (v.length - 1 || 1);
   // sem resumo da temporada (dados antigos), usa só os últimos jogos
   const [mt, dt] = temp || [m10, Math.sqrt(v10)];
-  const mu = PESO10 * m10 + (1 - PESO10) * mt;
-  const dp = Math.max(0.5, Math.sqrt(PESO10 * (v10 + (m10 - mu) ** 2) + (1 - PESO10) * (dt ** 2 + (mt - mu) ** 2)));
+  const base = PESO10 * m10 + (1 - PESO10) * mt, mu = base * fator;
+  const dp = Math.max(0.5, fator * Math.sqrt(PESO10 * (v10 + (m10 - base) ** 2) + (1 - PESO10) * (dt ** 2 + (mt - base) ** 2)));
   const F = x => (1 + erf((x - mu) / (dp * Math.SQRT2))) / 2;
   // estatística é número inteiro: meio ponto de ajuste; em linha inteira o empate devolve
   const over = 1 - F(Math.floor(line) + 0.5), under = F(Math.ceil(line) - 0.5);
@@ -142,8 +160,11 @@ function render() {
   const H = G.filter(g => g.home).map(g => g[stat]), A = G.filter(g => !g.home).map(g => g[stat]);
   const cls = pct >= 70 ? "over" : pct <= 30 ? "under" : "neu";
   const tag = pct >= 70 ? "Passou muito" : pct <= 30 ? "Ficou abaixo" : "Equilibrado";
-  const t = cur.temp && cur.temp[stat], c = chances(v, t, line);
+  const t = cur.temp && cur.temp[stat], aj = ajuste(cur, (D.defesa || {})[cur.adv], stat);
+  const c = chances(v, t, line, aj.adv * aj.min), sem = chances(v, t, line);
   const odd = (p, contra) => p >= 0.005 ? (1 + contra / p).toFixed(2).replace(".", ",") : "—";
+  const perc = x => (x >= 1 ? "+" : "−") + f1(Math.abs(x - 1) * 100) + "%";
+  const notaAj = aj.adv !== 1 || aj.min !== 1 ? `<br>Ajuste de hoje: adversário (${cur.adv}) ${perc(aj.adv)} · minutos ${perc(aj.min)}<br>Sem ajuste: over ${odd(sem.over, sem.under)} · under ${odd(sem.under, sem.over)}` : "";
   $("cards").innerHTML = `
    <div class="c big"><div><small>Passou da linha ${f1(line)} (${NAMES[stat]})</small><b>${over}/${N} · ${pct}%</b></div><span class="pill ${cls}">${tag}</span></div>
    <div class="c"><small>Média ${N} jogos</small><b>${f1(avg(v))}</b><em>mín ${Math.min(...v)} · máx ${Math.max(...v)}</em></div>
@@ -152,7 +173,7 @@ function render() {
    <div class="c"><small>Fora</small><b>${A.length ? f1(avg(A)) : "-"}</b><em>${A.length} jogos</em></div>
    <div class="c" style="grid-column:1/3"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>
    <div class="c big"><div><small>Over ${f1(line)} · chance ${f1(c.over * 100)}%</small><b>${odd(c.over, c.under)}</b></div><div><small>Under ${f1(line)} · chance ${f1(c.under * 100)}%</small><b>${odd(c.under, c.over)}</b></div></div>
-   <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}</em></div>`;
+   <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}${notaAj}</em></div>`;
   const top = Math.max(...v, line) * 1.18 || 1;
   $("plot").innerHTML = v.map(x => {
     const c = x > line ? "var(--ok)" : x < line ? "var(--bad)" : "#64748b";
