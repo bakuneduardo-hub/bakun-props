@@ -88,9 +88,12 @@ function Ler-Defesa($ano) {
   return $def
 }
 
-$url = "$base/scoreboard"
-if ($args.Count -gt 0) { $url += "?dates=" + $args[0] }
-$sb = Get-Json $url
+# sem data, a ESPN segue mostrando os jogos de ontem ate o comeco da tarde daqui: pede a data.
+# O dia vira as 06:00 de Recife, para o jogo que passa da meia-noite continuar na lista.
+$dia = if ($args.Count -gt 0) { $args[0] } else { [DateTimeOffset]::UtcNow.AddHours(-9).ToString("yyyyMMdd") }
+$sb = Get-Json "$base/scoreboard?dates=$dia"
+# dia sem jogo: fica com o que a ESPN mostrar por padrao, como antes
+if ($args.Count -eq 0 -and (-not $sb -or -not $sb.events)) { $sb = Get-Json "$base/scoreboard" }
 if (-not $sb -or -not $sb.events) { Write-Host "ERRO: nao consegui ler os jogos do dia."; exit 1 }
 
 $jogos = @(); $players = @(); $n = 0
@@ -126,7 +129,7 @@ foreach ($ev in $sb.events) {
   }
 }
 $agora = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(-3)).ToString("dd/MM/yyyy HH:mm")
-$saida = [pscustomobject]@{ atualizado = $agora; jogos = $jogos; jogadores = $players; defesa = (Ler-Defesa $sb.season.year) }
+$saida = [pscustomobject]@{ atualizado = $agora; jogos = $jogos; jogadores = $players; defesa = (Ler-Defesa $sb.leagues[0].season.year) }
 $json = $saida | ConvertTo-Json -Depth 6 -Compress
 [IO.File]::WriteAllText((Join-Path $pasta "data.js"), "window.BAKUN = $json;", (New-Object Text.UTF8Encoding($false)))
 Write-Host ""
