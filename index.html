@@ -18,7 +18,7 @@ h1 span{color:var(--acc)}
 label{font-size:12px;color:var(--mut);display:block;margin:12px 0 6px}
 select,input{width:100%;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
-.tab{flex:1 1 22%;min-width:60px;background:var(--card);border:1px solid var(--line);color:var(--mut);padding:10px 0;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer}
+.tab{flex:1 1 18%;min-width:60px;background:var(--card);border:1px solid var(--line);color:var(--mut);padding:10px 0;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer}
 .tab.on{background:var(--acc);color:#000;border-color:var(--acc)}
 .lineRow{display:flex;gap:8px;align-items:center}
 .lineRow button{width:48px;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:22px;cursor:pointer}
@@ -81,8 +81,8 @@ const P = (D.jogadores || []).map(p => Object.assign({}, p, { jogos: [].concat(p
 // somas derivadas dos dados que já existem (sem chamada nova a API)
 P.forEach(p => p.jogos = p.jogos.map(g => Object.assign({}, g, { PR: g.PTS + g.REB, PA: g.PTS + g.AST, RA: g.REB + g.AST })));
 P.forEach(p => { p.mm =p.jogos.reduce((a, g) => a + g.min, 0) / (p.jogos.length || 1); });
-const STATS = [["PTS","Pontos"],["REB","Rebotes"],["AST","Assist."],["TRI","3PT"],["PRA","P+R+A"],["PR","P+R"],["PA","P+A"],["RA","R+A"]];
-const NAMES = {PTS:"Pontos",REB:"Rebotes",AST:"Assistências",TRI:"Bolas de 3",PRA:"Pontos+Reb+Ast",PR:"Pontos+Reb",PA:"Pontos+Ast",RA:"Reb+Ast"};
+const STATS = [["PTS","Pontos"],["REB","Rebotes"],["AST","Assist."],["TRI","3PT"],["TRIT","3PT tent."],["PRA","P+R+A"],["PR","P+R"],["PA","P+A"],["RA","R+A"]];
+const NAMES = {PTS:"Pontos",REB:"Rebotes",AST:"Assistências",TRI:"Bolas de 3",TRIT:"Bolas de 3 tentadas",PRA:"Pontos+Reb+Ast",PR:"Pontos+Reb",PA:"Pontos+Ast",RA:"Reb+Ast"};
 const $ = id => document.getElementById(id);
 const avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const f1 = x => (Math.round(x * 10) / 10).toString().replace(".", ",");
@@ -97,7 +97,7 @@ function erf(x) {
 }
 // Ajuste ao jogo de hoje: metade da diferença do adversário + minutos recentes (limite de 15%)
 const PESOADV = 0.5, LIMMIN = 0.15;
-const PARTES = {PTS:["PTS"],REB:["REB"],AST:["AST"],TRI:["TRI"],PRA:["PTS","REB","AST"],PR:["PTS","REB"],PA:["PTS","AST"],RA:["REB","AST"]};
+const PARTES = {PTS:["PTS"],REB:["REB"],AST:["AST"],TRI:["TRI"],TRIT:["TRIT"],PRA:["PTS","REB","AST"],PR:["PTS","REB"],PA:["PTS","AST"],RA:["REB","AST"]};
 function ajuste(p, def, stat) {
   const t = p.temp || {}, mistura = (k, mt) => PESO10 * avg(p.jogos.map(g => g[k])) + (1 - PESO10) * mt;
   let adv = 1, min = 1;
@@ -125,6 +125,8 @@ function chances(v, temp, line, fator = 1) {
   return { over, under, push: Math.max(0, 1 - over - under) };
 }
 
+// a aba de tentativas só aparece quando os dados já trazem esse número
+if (!P.some(p => p.jogos.some(g => g.TRIT != null))) STATS.splice(STATS.findIndex(s => s[0] === "TRIT"), 1);
 $("tabs").innerHTML = STATS.map(s => `<button class="tab" data-s="${s[0]}">${s[1]}</button>`).join("");
 
 function fill(filter) {
@@ -165,13 +167,16 @@ function render() {
   const odd = (p, contra) => p >= 0.005 ? (1 + contra / p).toFixed(2).replace(".", ",") : "—";
   const perc = x => (x >= 1 ? "+" : "−") + f1(Math.abs(x - 1) * 100) + "%";
   const notaAj = aj.adv !== 1 || aj.min !== 1 ? `<br>Ajuste de hoje: adversário (${cur.adv}) ${perc(aj.adv)} · minutos ${perc(aj.min)}<br>Sem ajuste: over ${odd(sem.over, sem.under)} · under ${odd(sem.under, sem.over)}` : "";
+  // na aba de tentativas, mostra junto quantas entraram
+  const feitas = G.reduce((a, g) => a + g.TRI, 0), tentadas = G.reduce((a, g) => a + g.TRIT, 0);
+  const cardConv = stat === "TRIT" ? `<div class="c" style="grid-column:1/3"><small>Convertidas / tentadas</small><b>${f1(feitas / N)} de ${f1(tentadas / N)} por jogo</b><em>${feitas}/${tentadas} nos ${N} jogos${tentadas ? ` · ${f1(feitas / tentadas * 100)}% de acerto` : ""}</em></div>` : "";
   $("cards").innerHTML = `
    <div class="c big"><div><small>Passou da linha ${f1(line)} (${NAMES[stat]})</small><b>${over}/${N} · ${pct}%</b></div><span class="pill ${cls}">${tag}</span></div>
    <div class="c"><small>Média ${N} jogos</small><b>${f1(avg(v))}</b><em>mín ${Math.min(...v)} · máx ${Math.max(...v)}</em></div>
    <div class="c"><small>Últimos 5 jogos</small><b>${l5}/${last5.length} acima</b><em>média ${f1(avg(last5))}</em></div>
    <div class="c"><small>Em casa</small><b>${H.length ? f1(avg(H)) : "-"}</b><em>${H.length} jogos</em></div>
    <div class="c"><small>Fora</small><b>${A.length ? f1(avg(A)) : "-"}</b><em>${A.length} jogos</em></div>
-   <div class="c" style="grid-column:1/3"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>
+   <div class="c" style="grid-column:1/3"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>${cardConv}
    <div class="c big"><div><small>Over ${f1(line)} · chance ${f1(c.over * 100)}%</small><b>${odd(c.over, c.under)}</b></div><div><small>Under ${f1(line)} · chance ${f1(c.under * 100)}%</small><b>${odd(c.under, c.over)}</b></div></div>
    <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}${notaAj}</em></div>`;
   const top = Math.max(...v, line) * 1.18 || 1;
@@ -180,8 +185,8 @@ function render() {
     return `<div class="col"><div class="val">${x}</div><div class="bar" style="height:${x / top * 86}%;background:${c}"></div></div>`;
   }).join("") + `<div class="ln" style="bottom:${line / top * 86}%"><i>${f1(line)}</i></div>`;
   $("labs").innerHTML = G.map(g => `<div>${g.home ? "" : "@"}${g.opp}</div>`).join("");
-  $("tbl").innerHTML = `<tr><th>Data</th><th>Adv.</th><th>Res.</th><th>Min</th><th>${NAMES[stat]}</th></tr>` +
-    G.slice().reverse().map(g => `<tr><td>${g.d}</td><td>${g.home ? "" : "@"}${g.opp}</td><td>${g.res}</td><td>${g.min}</td><td><b style="color:${g[stat] > line ? "var(--ok)" : g[stat] < line ? "var(--bad)" : "var(--mut)"}">${g[stat]}</b></td></tr>`).join("");
+  $("tbl").innerHTML = `<tr><th>Data</th><th>Adv.</th><th>Res.</th><th>Min</th><th>${NAMES[stat]}</th>${stat === "TRIT" ? "<th>Convertidas</th>" : ""}</tr>` +
+    G.slice().reverse().map(g => `<tr><td>${g.d}</td><td>${g.home ? "" : "@"}${g.opp}</td><td>${g.res}</td><td>${g.min}</td><td><b style="color:${g[stat] > line ? "var(--ok)" : g[stat] < line ? "var(--bad)" : "var(--mut)"}">${g[stat]}</b></td>${stat === "TRIT" ? `<td>${g.TRI}</td>` : ""}</tr>`).join("");
 }
 $("q").oninput = e => { fill(e.target.value); pick(); };
 $("pl").onchange = pick;
