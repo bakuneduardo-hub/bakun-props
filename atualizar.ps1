@@ -92,6 +92,12 @@ function Ler-Defesa($ano) {
 # O dia vira as 06:00 de Recife, para o jogo que passa da meia-noite continuar na lista.
 $dia = if ($args.Count -gt 0) { $args[0] } else { [DateTimeOffset]::UtcNow.AddHours(-9).ToString("yyyyMMdd") }
 $sb = Get-Json "$base/scoreboard?dates=$dia"
+# de madrugada (antes das 06:00): se os jogos de ontem ja acabaram todos, mostra os de hoje
+$hoje = [DateTimeOffset]::UtcNow.AddHours(-3).ToString("yyyyMMdd")
+if ($args.Count -eq 0 -and $dia -ne $hoje -and $sb -and -not @($sb.events | Where-Object { $_ -and $_.status.type.state -ne "post" }).Count) {
+  $novo = Get-Json "$base/scoreboard?dates=$hoje"
+  if ($novo -and $novo.events) { $dia = $hoje; $sb = $novo }
+}
 # dia sem jogo: fica com o que a ESPN mostrar por padrao, como antes
 if ($args.Count -eq 0 -and (-not $sb -or -not $sb.events)) { $sb = Get-Json "$base/scoreboard" }
 if (-not $sb -or -not $sb.events) { Write-Host "ERRO: nao consegui ler os jogos do dia."; exit 1 }
@@ -114,17 +120,24 @@ foreach ($ev in $sb.events) {
       Write-Host ("[{0}] {1} ({2})" -f $n, $a.displayName, $t.c.team.abbreviation)
       $g = Get-Json ("$web/athletes/" + $a.id + "/gamelog")
       Start-Sleep -Milliseconds 120
-      if ($g -and $g.names) {
-        $jg = @(Ler-Jogos $g)
-        if ($jg.Count -ge 3) {
-          $mm = ($jg | Measure-Object -Property min -Average).Average
-          if ($mm -ge 12) {
-            $inj = ""
-            if ($a.injuries -and @($a.injuries).Count -gt 0) { try { $inj = [string]$a.injuries[0].status } catch {} }
-            $players += [pscustomobject]@{ nome = $a.displayName; time = $t.c.team.abbreviation; pos = $a.position.abbreviation; adv = $t.o.team.abbreviation; casa = $t.casa; jogoLabel = $label; hora = $hora; lesao = $inj; jogos = $jg; temp = $script:temp }
-          }
-        }
+      # todo mundo do elenco entra na lista; sem leitura ou sem jogo, entra sem numeros
+      $jg = @(); $script:temp = $null; $falha = $null -eq $g
+      if ($falha) { Write-Host ("Falhou historico " + $a.displayName) }
+      elseif ($g.names) { $jg = @(Ler-Jogos $g) }
+      $mm = if ($jg.Count) { ($jg | Measure-Object -Property min -Average).Average } else { 0 }
+      $inj = ""
+      if ($a.injuries -and @($a.injuries).Count -gt 0) { try { $inj = [string]$a.injuries[0].status } catch {} }
+      # jogador novo na lista so com jogo de temporada passada: entra sem numeros, para nao dar odd velha
+      if ($jg.Count -lt 3 -or $mm -lt 12) {
+        $ano = $sb.leagues[0].season.year
+        $st = $g.seasonTypes | Where-Object { $_.displayName -match "Regular Season" } | Select-Object -First 1
+        if ($st -and -not ([string]$st.displayName).StartsWith(("{0}-{1:00}" -f ($ano - 1), ($ano % 100)))) { $jg = @(); $mm = 0; $script:temp = $null }
       }
+      $p = [ordered]@{ nome = $a.displayName; time = $t.c.team.abbreviation; pos = $a.position.abbreviation; adv = $t.o.team.abbreviation; casa = $t.casa; jogoLabel = $label; hora = $hora; lesao = $inj; jogos = $jg; temp = $script:temp }
+      # extra = pouco jogo, pouco minuto ou sem leitura (o times.ps1 ignora estes)
+      if ($jg.Count -lt 3 -or $mm -lt 12) { $p.extra = $true }
+      if ($falha) { $p.falha = $true }
+      $players += [pscustomobject]$p
     }
   }
 }
@@ -134,4 +147,5 @@ $json = $saida | ConvertTo-Json -Depth 6 -Compress
 [IO.File]::WriteAllText((Join-Path $pasta "data.js"), "window.BAKUN = $json;", (New-Object Text.UTF8Encoding($false)))
 Write-Host ""
 Write-Host ("PRONTO: {0} jogos, {1} jogadores." -f @($jogos).Count, @($players).Count)
-if (@($players).Count -eq 0) { exit 1 }
+# leitura toda quebrada: falha, para o site anterior continuar no ar
+if (@($players | Where-Object { -not $_.extra }).Count -eq 0) { exit 1 }

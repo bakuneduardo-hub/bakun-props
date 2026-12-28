@@ -129,9 +129,21 @@ function chances(v, temp, line, fator = 1) {
 if (!P.some(p => p.jogos.some(g => g.TRIT != null))) STATS.splice(STATS.findIndex(s => s[0] === "TRIT"), 1);
 $("tabs").innerHTML = STATS.map(s => `<button class="tab" data-s="${s[0]}">${s[1]}</button>`).join("");
 
+// status de lesão da ESPN ao lado do nome
+function situacao(p) { return !p.lesao ? "" : /^(out|suspension)/i.test(p.lesao) ? " · FORA" : " · DÚVIDA"; }
+// menos de 3 jogos (ou leitura que falhou): mostra o que houver, sem odd
+function semOdd() {
+  const G = cur.jogos, v = G.map(g => g[stat]), N = v.length;
+  const motivo = cur.falha ? "Dados indisponíveis: não consegui ler os jogos na ESPN nesta atualização." : !N ? "Sem jogos nesta temporada, sem odd." : `Poucos jogos (${N}), sem odd.`;
+  $("cards").innerHTML = `<div class="c" style="grid-column:1/3"><b>${motivo}</b></div>` + (N ? `<div class="c"><small>Média ${N} ${N === 1 ? "jogo" : "jogos"} (${NAMES[stat]})</small><b>${f1(avg(v))}</b></div><div class="c"><small>Minutos médios</small><b>${f1(cur.mm)}</b></div>` : "");
+  $("plot").innerHTML = ""; $("labs").innerHTML = "";
+  $("tbl").innerHTML = N ? `<tr><th>Data</th><th>Adv.</th><th>Res.</th><th>Min</th><th>${NAMES[stat]}</th></tr>` +
+    G.slice().reverse().map(g => `<tr><td>${g.d}</td><td>${g.home ? "" : "@"}${g.opp}</td><td>${g.res}</td><td>${g.min}</td><td><b>${g[stat]}</b></td></tr>`).join("") : "";
+}
 function fill(filter) {
   const q = (filter || "").toLowerCase();
   const groups = {};
+  const poucos = p => p.jogos.length < 3 ? 1 : 0;
   P.forEach((p, i) => {
     if (q && !(p.nome.toLowerCase().includes(q) || p.time.toLowerCase().includes(q))) return;
     const k = p.jogoLabel + " · " + p.hora;
@@ -139,7 +151,7 @@ function fill(filter) {
   });
   let h = "";
   Object.keys(groups).forEach(k => {
-    h += `<optgroup label="${k}">` + groups[k].sort((a, b) => P[b].mm - P[a].mm).map(i => `<option value="${i}">${P[i].nome} (${P[i].time})</option>`).join("") + "</optgroup>";
+    h += `<optgroup label="${k}">` + groups[k].sort((a, b) => poucos(P[a]) - poucos(P[b]) || P[b].mm - P[a].mm).map(i => `<option value="${i}">${P[i].nome} (${P[i].time})${situacao(P[i])}</option>`).join("") + "</optgroup>";
   });
   $("pl").innerHTML = h || "<option>nenhum jogador</option>";
 }
@@ -157,6 +169,7 @@ function render() {
   const G = cur.jogos, v = G.map(g => g[stat]), N = v.length;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.s === stat));
   $("src").innerHTML = "Dados reais ESPN · atualizado " + D.atualizado + "<br><b>" + cur.nome + " · hoje " + (cur.casa ? "vs " : "@ ") + cur.adv + " às " + cur.hora + "</b>" + (cur.lesao ? " · <span style='color:#fbbf24'>aviso: " + cur.lesao + "</span>" : "");
+  if (N < 3) return semOdd();
   const over = v.filter(x => x > line).length, pct = Math.round(over / N * 100);
   const last5 = v.slice(-5), l5 = last5.filter(x => x > line).length;
   const H = G.filter(g => g.home).map(g => g[stat]), A = G.filter(g => !g.home).map(g => g[stat]);
@@ -178,7 +191,7 @@ function render() {
    <div class="c"><small>Fora</small><b>${A.length ? f1(avg(A)) : "-"}</b><em>${A.length} jogos</em></div>
    <div class="c" style="grid-column:1/3"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>${cardConv}
    <div class="c big"><div><small>Over ${f1(line)} · chance ${f1(c.over * 100)}%</small><b>${odd(c.over, c.under)}</b></div><div><small>Under ${f1(line)} · chance ${f1(c.under * 100)}%</small><b>${odd(c.under, c.over)}</b></div></div>
-   <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}${notaAj}</em></div>`;
+   <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}${notaAj}${cur.mm < 12 ? "<br><span style='color:#fbbf24'>Aviso: poucos minutos (média abaixo de 12), desconfie da conta.</span>" : ""}</em></div>`;
   const top = Math.max(...v, line) * 1.18 || 1;
   $("plot").innerHTML = v.map(x => {
     const c = x > line ? "var(--ok)" : x < line ? "var(--bad)" : "#64748b";

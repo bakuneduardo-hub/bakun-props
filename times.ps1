@@ -283,6 +283,7 @@ try {
     $txt = ($txt -replace "^\s*window\.BAKUN\s*=\s*", "").Trim().TrimEnd(";")
     $d = $txt | ConvertFrom-Json
     foreach ($pj in @($d.jogadores)) {
+      if ($pj.extra) { continue }
       $mm = @($pj.jogos | ForEach-Object { [double]$_.min })
       if ($mm.Count -gt 0) { $minutos[(NormNome $pj.nome)] = [math]::Round((($mm | Measure-Object -Average).Average), 1) }
     }
