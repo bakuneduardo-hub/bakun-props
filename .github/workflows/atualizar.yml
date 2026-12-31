@@ -8,7 +8,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -40,12 +40,28 @@ jobs:
           PINNAPI_KEY: ${{ secrets.PINNAPI_KEY }}
         continue-on-error: true
         timeout-minutes: 3
+      - name: Placar modelo x Pinnacle
+        # o historico fica num ramo separado, para nao mexer no ramo do site
+        run: |
+          if git fetch -q origin historico; then git worktree add -q ../hist FETCH_HEAD
+          else git worktree add -q --detach ../hist && git -C ../hist switch -q --orphan historico; fi
+          node conferir.js ../hist
+          cd ../hist
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Historico do placar"
+            git push -q origin HEAD:refs/heads/historico
+          fi
+        continue-on-error: true
+        timeout-minutes: 5
       - name: Montar site
         run: |
           mkdir site
           cp index.html data.js site/
           if [ -f nba-jogos.json ]; then cp nba-jogos.json site/; fi
           if [ -f pinnacle.js ]; then cp pinnacle.js site/; fi
+          cp placar.html site/
+          if [ -f placar.js ]; then cp placar.js site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

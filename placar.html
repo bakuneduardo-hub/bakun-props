@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Placar - Bakun Props</title>
+<style>
+body{background:#0b0f14;color:#e8eef5;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;max-width:560px;margin:0 auto;line-height:1.5}
+.c{background:#141b24;border:1px solid #223041;border-radius:12px;padding:14px;margin:10px 0}
+.c b{font-size:28px;display:block}
+small{color:#8a9bb0}
+a{color:#f59e0b}
+</style>
+</head>
+<body>
+<h1>Quem acerta mais?</h1>
+<div id="x"><div class="c">Ainda sem jogo conferido. O primeiro resultado aparece no dia seguinte.</div></div>
+<p><a href="./">Voltar ao Bakun Props</a></p>
+<script>document.write('<script src="placar.js?t=' + Date.now() + '"><\/script>');</script>
+<script>
+const P = window.PLACAR;
+if (P && P.props) {
+  const n = x => String(x).replace(".", ",");
+  const card = (nome, m) => `<div class="c"><small>${nome}</small><b>${n(m.acerto)}% de acerto</b><small>erro da chance ${n(m.erro)} (menor é melhor)</small></div>`;
+  // com pouca amostra a diferenca pode ser sorte
+  let frase = "Ainda é cedo para concluir: espere pelo menos 20 dias de jogos.";
+  if (P.dias >= 20) frase = P.pin.erro < P.com.erro ? "Até aqui a Pinnacle está acertando mais que o nosso modelo." : "Até aqui o nosso modelo está igual ou melhor que a Pinnacle.";
+  document.getElementById("x").innerHTML = `<div class="c">${frase}<br><small>${P.props} props conferidas em ${P.dias} dia(s).</small></div>`
+    + card("Nosso modelo (o do site)", P.com) + card("Nosso modelo sem ajuste", P.sem) + card("Pinnacle", P.pin)
+    + `<div class="c"><small>Quando os dois discordaram muito e apontaram lados opostos</small><b>Pinnacle certa em ${P.briga.pinnacle} de ${P.briga.total}</b><small>nas outras ${P.briga.total - P.briga.pinnacle}, o nosso modelo acertou</small></div>`;
+}
+</script>
+</body>
+</html>
