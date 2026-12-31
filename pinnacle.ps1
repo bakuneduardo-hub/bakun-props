@@ -8,7 +8,14 @@ $TIPOS = @{ "Points" = "PTS"; "Rebounds" = "REB"; "Assists" = "AST"; "Threes Mad
 if ($Arquivo) { $r = Get-Content -Raw -Encoding UTF8 $Arquivo | ConvertFrom-Json }
 else {
   if (-not $env:PINNAPI_KEY) { Write-Host "Sem chave do pinnapi: pulando."; exit 0 }
-  $r = Invoke-RestMethod -Uri "https://pinnapi.com/kit/v1/markets?sport_id=3&event_type=prematch&include_specials=1" -Headers @{ "x-portal-apikey" = $env:PINNAPI_KEY } -TimeoutSec 60
+  $chave = $env:PINNAPI_KEY.Trim().Trim('"', "'")
+  try { $r = Invoke-RestMethod -Uri "https://pinnapi.com/kit/v1/markets?sport_id=3&event_type=prematch&include_specials=1" -Headers @{ "x-portal-apikey" = $chave } -TimeoutSec 60 }
+  catch {
+    # so o codigo do erro (nunca a chave); aparece como aviso na pagina da execucao no GitHub
+    $cod = [int]$_.Exception.Response.StatusCode
+    Write-Host "::warning::pinnapi nao respondeu: HTTP $cod ($($_.Exception.GetType().Name), chave com $($chave.Length) caracteres)"
+    exit 1
+  }
 }
 
 # mesmo "dia" do atualizar.ps1 (vira as 06:00 de Recife), para nao mostrar odd do jogo de amanha
