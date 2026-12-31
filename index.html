@@ -74,6 +74,7 @@ tr:last-child td{border-bottom:none}
 <div class="foot">Só contam jogos em que o jogador entrou em quadra (temporada regular + Copa NBA).<br>Frequência passada não garante resultado futuro. Ferramenta de análise, não é recomendação de aposta.</div>
 
 <script>document.write('<script src="data.js?t=' + Date.now() + '"><\/script>');</script>
+<script>document.write('<script src="pinnacle.js?t=' + Date.now() + '"><\/script>');</script>
 <script>
 const D = window.BAKUN;
 if (!D) { document.body.innerHTML = '<p style="padding:20px">Sem dados ainda. Aguarde a próxima atualização automática.</p>'; throw new Error("sem dados"); }
@@ -164,6 +165,17 @@ function autoLine() {
   line = Math.floor(avg(cur.jogos.map(g => g[stat]))) + 0.5;
   $("line").value = line;
 }
+// Pinnacle: segunda opiniao ao lado do modelo; sem o arquivo ou sem a prop, nao aparece nada
+function cardPinnacle(v, t, aj) {
+  const x = window.PINNA && window.PINNA.props[cur.nome + "|" + stat];
+  if (!x) return "";
+  const [l, mais, menos] = x, p = (1 / mais) / (1 / mais + 1 / menos);
+  const c = chances(v, t, l, aj.adv * aj.min), m = c.over / (c.over + c.under);
+  const n2 = y => y.toFixed(2).replace(".", ",");
+  const longe = Math.abs(m - p) > 0.1 ? "<br><span style='color:#fbbf24'>Atenção: nosso modelo e a Pinnacle discordam muito aqui. Confira antes de apostar.</span>" : "";
+  return `<div class="c big"><div><small>Pinnacle · mais de ${f1(l)} · chance ${f1(p * 100)}%</small><b>${n2(1 / p)}</b></div><div><small>Pinnacle · menos de ${f1(l)} · chance ${f1((1 - p) * 100)}%</small><b>${n2(1 / (1 - p))}</b></div></div>
+   <div class="c" style="grid-column:1/3"><em>Odd justa da Pinnacle (margem retirada), lida em ${window.PINNA.lida}. Nosso modelo nessa mesma linha: mais ${n2(1 / m)} · menos ${n2(1 / (1 - m))}${longe}</em></div>`;
+}
 function render() {
   if (!cur) return;
   const G = cur.jogos, v = G.map(g => g[stat]), N = v.length;
@@ -191,7 +203,7 @@ function render() {
    <div class="c"><small>Fora</small><b>${A.length ? f1(avg(A)) : "-"}</b><em>${A.length} jogos</em></div>
    <div class="c" style="grid-column:1/3"><small>Minutos médios</small><b>${f1(cur.mm)}</b><em>nos ${N} jogos</em></div>${cardConv}
    <div class="c big"><div><small>Over ${f1(line)} · chance ${f1(c.over * 100)}%</small><b>${odd(c.over, c.under)}</b></div><div><small>Under ${f1(line)} · chance ${f1(c.under * 100)}%</small><b>${odd(c.under, c.over)}</b></div></div>
-   <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}${notaAj}${cur.mm < 12 ? "<br><span style='color:#fbbf24'>Aviso: poucos minutos (média abaixo de 12), desconfie da conta.</span>" : ""}</em></div>`;
+   <div class="c" style="grid-column:1/3"><em>Odd justa (sem margem da casa) · ${t ? `30% últimos ${N} jogos + 70% temporada (${cur.temp.n} jogos)` : `só os últimos ${N} jogos`}${c.push ? ` · devolução ${f1(c.push * 100)}%` : ""}${notaAj}${cur.mm < 12 ? "<br><span style='color:#fbbf24'>Aviso: poucos minutos (média abaixo de 12), desconfie da conta.</span>" : ""}</em></div>` + cardPinnacle(v, t, aj);
   const top = Math.max(...v, line) * 1.18 || 1;
   $("plot").innerHTML = v.map(x => {
     const c = x > line ? "var(--ok)" : x < line ? "var(--bad)" : "#64748b";

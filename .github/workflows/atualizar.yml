@@ -33,11 +33,19 @@ jobs:
         run: ./times.ps1
         continue-on-error: true
         timeout-minutes: 12
+      - name: Odds da Pinnacle (1 consulta)
+        shell: pwsh
+        run: ./pinnacle.ps1
+        env:
+          PINNAPI_KEY: ${{ secrets.PINNAPI_KEY }}
+        continue-on-error: true
+        timeout-minutes: 3
       - name: Montar site
         run: |
           mkdir site
           cp index.html data.js site/
           if [ -f nba-jogos.json ]; then cp nba-jogos.json site/; fi
+          if [ -f pinnacle.js ]; then cp pinnacle.js site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
