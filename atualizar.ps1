@@ -38,7 +38,8 @@ function Ler-Jogos($g) {
       $tri = Num (([string]$s[$idx["threePointFieldGoalsMade-threePointFieldGoalsAttempted"]] -split "-")[0])
       $trit = Num (([string]$s[$idx["threePointFieldGoalsMade-threePointFieldGoalsAttempted"]] -split "-")[1])
       $pts = Num $s[$idx["points"]]; $reb = Num $s[$idx["totalRebounds"]]; $ast = Num $s[$idx["assists"]]
-      $lista += [pscustomobject]@{ ts = $dt.ToUnixTimeSeconds(); d = $dt.ToString("d/M"); opp = $info.opponent.abbreviation; home = ($info.atVs -eq "vs"); min = $min; PTS = $pts; REB = $reb; AST = $ast; TRI = $tri; TRIT = $trit; PRA = ($pts + $reb + $ast); res = $info.gameResult }
+      $stl = Num $s[$idx["steals"]]; $blk = Num $s[$idx["blocks"]]
+      $lista += [pscustomobject]@{ ts = $dt.ToUnixTimeSeconds(); d = $dt.ToString("d/M"); opp = $info.opponent.abbreviation; home = ($info.atVs -eq "vs"); min = $min; PTS = $pts; REB = $reb; AST = $ast; TRI = $tri; TRIT = $trit; PRA = ($pts + $reb + $ast); STL = $stl; BLK = $blk; res = $info.gameResult }
     }
   }
   # resumo da temporada inteira (media e desvio padrao) para a odd justa
@@ -51,6 +52,11 @@ function Ler-Jogos($g) {
     $dp = if ($v.Count -gt 1) { [Math]::Sqrt($q / ($v.Count - 1)) } else { 0 }
     $script:temp[$k] = @([Math]::Round($m, 3), [Math]::Round($dp, 3))
   }
+  # duplo-duplo: so os jogos em que a 2a maior estatistica chegou a 6 podem contar (mesmo com o ajuste do dia)
+  $script:temp["dd"] = @(foreach ($j in $lista) {
+    $cinco = @($j.PTS, $j.REB, $j.AST, $j.STL, $j.BLK)
+    if (@($cinco | Where-Object { $_ -ge 6 }).Count -ge 2) { , $cinco }
+  })
   if ($lista.Count -gt 0) { $script:temp["min"] = [Math]::Round(($lista | Measure-Object -Property min -Average).Average, 3) }
   return @($lista | Sort-Object ts -Descending | Select-Object -First 10 | Sort-Object ts)
 }
@@ -71,12 +77,12 @@ function Ler-Defesa($ano) {
         else { $i = [Array]::IndexOf($n, "gamesPlayed"); if ($i -ge 0) { $gp = $cat.values[$i] } }
         $vistas[$cat.name] = $true
       }
-      $cede[$t.team.abbreviation] = @{ gp = $gp; PTS = $adv["avgPoints"]; REB = $adv["avgRebounds"]; AST = $adv["avgAssists"]; TRI = $adv["avgThreePointFieldGoalsMade"]; TRIT = $adv["avgThreePointFieldGoalsAttempted"] }
+      $cede[$t.team.abbreviation] = @{ gp = $gp; PTS = $adv["avgPoints"]; REB = $adv["avgRebounds"]; AST = $adv["avgAssists"]; TRI = $adv["avgThreePointFieldGoalsMade"]; TRIT = $adv["avgThreePointFieldGoalsAttempted"]; STL = $adv["avgSteals"]; BLK = $adv["avgBlocks"] }
     }
     if ($cede.Count -lt 30) { throw "so $($cede.Count) times" }
-    foreach ($k in "PTS","REB","AST","TRI","TRIT") {
+    foreach ($k in "PTS","REB","AST","TRI","TRIT","STL","BLK") {
       $liga = ($cede.Values | ForEach-Object { [double]$_[$k] } | Measure-Object -Average).Average
-      if (-not $liga) { if ($k -eq "TRIT") { continue }; throw "sem $k" }
+      if (-not $liga) { if ($k -in "TRIT","STL","BLK") { continue }; throw "sem $k" }
       foreach ($time in $cede.Keys) {
         # com menos de 10 jogos o numero ainda nao diz nada
         if ($cede[$time].gp -lt 10 -or -not $cede[$time][$k]) { continue }
